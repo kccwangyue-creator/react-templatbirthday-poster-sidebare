@@ -2,7 +2,22 @@ import './App.css';
 import { bitable } from '@lark-base-open/js-sdk';
 import { useRef, useState } from 'react';
 
-const TEMPLATE_URL = new URL('./template.jpg', import.meta.url).href;
+// =========================
+// 海报模板及姓名配置
+// =========================
+const TEMPLATE_URL = new URL(
+  './template_v2.jpg',
+  import.meta.url
+).href;
+
+const NAME_CONFIG = {
+  x: 455,
+  y: 1339,
+  fontSize: 42,
+  color: '#222222',
+  fontWeight: 'bold',
+  fontFamily: '"PingFang SC", "Microsoft YaHei", sans-serif',
+};
 
 export default function App() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -12,7 +27,7 @@ export default function App() {
   const [downloadUrl, setDownloadUrl] = useState('');
   const [isBatchRunning, setIsBatchRunning] = useState(false);
 
-  // 把各种可能的姓名值统一转成字符串
+  // 把姓名统一转成字符串
   const normalizeNameValue = (value: any): string => {
     if (value == null) return '';
 
@@ -33,23 +48,40 @@ export default function App() {
     }
 
     if (typeof value === 'object') {
-      if (typeof value.text === 'string') return value.text.trim();
-      if (typeof value.name === 'string') return value.name.trim();
+      if (typeof value.text === 'string') {
+        return value.text.trim();
+      }
+
+      if (typeof value.name === 'string') {
+        return value.name.trim();
+      }
     }
 
     return String(value).trim();
   };
 
-  // 判断附件字段是否已有值
+  // 判断附件字段是否已有图片
   const hasAttachmentValue = (value: any): boolean => {
     if (!value) return false;
-    if (Array.isArray(value)) return value.length > 0;
-    if (typeof value === 'string') return value.trim() !== '';
-    if (typeof value === 'object') return Object.keys(value).length > 0;
+
+    if (Array.isArray(value)) {
+      return value.length > 0;
+    }
+
+    if (typeof value === 'string') {
+      return value.trim() !== '';
+    }
+
+    if (typeof value === 'object') {
+      return Object.keys(value).length > 0;
+    }
+
     return false;
   };
 
-  // 画海报 + 导出 blob/dataUrl
+  // =========================
+  // 生成生日海报
+  // =========================
   const renderPoster = async (
     employeeName: string
   ): Promise<{ blob: Blob; dataUrl: string }> => {
@@ -69,25 +101,40 @@ export default function App() {
       }
 
       const templateImg = new Image();
-      templateImg.src = TEMPLATE_URL;
 
       templateImg.onload = () => {
+        // 保持原图尺寸，避免变形
         canvas.width = templateImg.naturalWidth;
         canvas.height = templateImg.naturalHeight;
 
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.clearRect(
+          0,
+          0,
+          canvas.width,
+          canvas.height
+        );
+
+        // 绘制新版海报底图
         ctx.drawImage(templateImg, 0, 0);
 
-        // 文字样式
-        ctx.fillStyle = '#8A0AA5';
+        // 姓名颜色
+        ctx.fillStyle = NAME_CONFIG.color;
+
+        // 姓名字体
         ctx.font =
-          'bold 60px "PingFang SC", "Microsoft YaHei", sans-serif';
+          `${NAME_CONFIG.fontWeight} ${NAME_CONFIG.fontSize}px ${NAME_CONFIG.fontFamily}`;
+
         ctx.textAlign = 'left';
-        ctx.textBaseline = 'middle';
+        ctx.textBaseline = 'top';
 
-        // 姓名位置
-        ctx.fillText(employeeName, 352, 1047);
+        // 绘制员工姓名
+        ctx.fillText(
+          employeeName,
+          NAME_CONFIG.x,
+          NAME_CONFIG.y
+        );
 
+        // 导出 PNG
         canvas.toBlob(
           (blob) => {
             if (!blob) {
@@ -95,7 +142,9 @@ export default function App() {
               return;
             }
 
-            const dataUrl = canvas.toDataURL('image/png');
+            const dataUrl =
+              canvas.toDataURL('image/png');
+
             resolve({ blob, dataUrl });
           },
           'image/png',
@@ -104,12 +153,18 @@ export default function App() {
       };
 
       templateImg.onerror = () => {
-        reject(new Error('生日海报模板加载失败'));
+        reject(
+          new Error('新版生日海报 template_v2.jpg 加载失败')
+        );
       };
+
+      templateImg.src = TEMPLATE_URL;
     });
   };
 
-  // 把图片文件写回「海报图」
+  // =========================
+  // 写回多维表「海报图」
+  // =========================
   const writePosterToRecord = async (
     posterField: any,
     recordId: string,
@@ -124,18 +179,21 @@ export default function App() {
       }
     );
 
-    const attachmentCell = await posterField.getCell(recordId);
+    const attachmentCell =
+      await posterField.getCell(recordId);
+
     await attachmentCell.setValue(file);
   };
 
-  // 单条：生成并写回
+  // 单条生成并写回
   const generateAndWriteOneRecord = async (
     table: any,
     posterField: any,
     recordId: string,
     employeeName: string
   ) => {
-    const { blob, dataUrl } = await renderPoster(employeeName);
+    const { blob, dataUrl } =
+      await renderPoster(employeeName);
 
     setName(employeeName);
     setDownloadUrl(dataUrl);
@@ -148,33 +206,52 @@ export default function App() {
     );
   };
 
-  // 读取当前选中行，生成并写回
+  // =========================
+  // 读取当前行并生成海报
+  // =========================
   const readCurrentNameAndGenerate = async () => {
     try {
       setMessage('正在读取当前行...');
 
-      const selection = await bitable.base.getSelection();
+      const selection =
+        await bitable.base.getSelection();
 
-      if (!selection.tableId || !selection.recordId) {
+      if (
+        !selection.tableId ||
+        !selection.recordId
+      ) {
         setMessage('请先在多维表里点击某一行');
         return;
       }
 
-      const table = await bitable.base.getTableById(selection.tableId);
-      const nameField = await table.getFieldByName('姓名');
-      const posterField = await table.getFieldByName('海报图');
+      const table =
+        await bitable.base.getTableById(
+          selection.tableId
+        );
 
-      const employeeName = await table.getCellString(
-        nameField.id,
-        selection.recordId
-      );
+      const nameField =
+        await table.getFieldByName('姓名');
 
-      if (!employeeName || !employeeName.trim()) {
+      const posterField =
+        await table.getFieldByName('海报图');
+
+      const employeeName =
+        await table.getCellString(
+          nameField.id,
+          selection.recordId
+        );
+
+      if (
+        !employeeName ||
+        !employeeName.trim()
+      ) {
         setMessage('当前记录的「姓名」为空');
         return;
       }
 
-      setMessage(`正在为 ${employeeName} 生成海报...`);
+      setMessage(
+        `正在为 ${employeeName} 生成海报...`
+      );
 
       await generateAndWriteOneRecord(
         table,
@@ -183,18 +260,27 @@ export default function App() {
         employeeName.trim()
       );
 
-      setMessage(`✅ ${employeeName} 的海报已生成并写入「海报图」`);
+      setMessage(
+        `✅ ${employeeName} 的海报已生成并写入「海报图」`
+      );
+
     } catch (error) {
       console.error('单条生成失败：', error);
 
       const errorMessage =
-        error instanceof Error ? error.message : String(error);
+        error instanceof Error
+          ? error.message
+          : String(error);
 
-      setMessage(`❌ 单条生成失败：${errorMessage}`);
+      setMessage(
+        `❌ 单条生成失败：${errorMessage}`
+      );
     }
   };
 
+  // =========================
   // 仅生成预览，不写回
+  // =========================
   const handlePreviewOnly = async () => {
     try {
       const employeeName = name.trim();
@@ -204,52 +290,88 @@ export default function App() {
         return;
       }
 
-      setMessage(`正在生成 ${employeeName} 的预览...`);
+      setMessage(
+        `正在生成 ${employeeName} 的预览...`
+      );
 
-      const { dataUrl } = await renderPoster(employeeName);
+      const { dataUrl } =
+        await renderPoster(employeeName);
+
       setDownloadUrl(dataUrl);
 
-      setMessage(`✅ 已生成 ${employeeName} 的预览海报`);
+      setMessage(
+        `✅ 已生成 ${employeeName} 的预览海报`
+      );
+
     } catch (error) {
       console.error('预览生成失败：', error);
 
       const errorMessage =
-        error instanceof Error ? error.message : String(error);
+        error instanceof Error
+          ? error.message
+          : String(error);
 
-      setMessage(`❌ 预览生成失败：${errorMessage}`);
+      setMessage(
+        `❌ 预览生成失败：${errorMessage}`
+      );
     }
   };
 
-  // 批量生成：只处理 姓名不为空 + 海报图为空 的记录
+  // =========================
+  // 批量生成缺失海报
+  // =========================
   const batchGenerateMissingPosters = async () => {
     try {
       setIsBatchRunning(true);
-      setMessage('正在扫描需要生成海报的记录...');
 
-      const table = await bitable.base.getActiveTable();
-      const nameField = await table.getFieldByName('姓名');
-      const posterField = await table.getFieldByName('海报图');
+      setMessage(
+        '正在扫描需要生成海报的记录...'
+      );
+
+      const table =
+        await bitable.base.getActiveTable();
+
+      const nameField =
+        await table.getFieldByName('姓名');
+
+      const posterField =
+        await table.getFieldByName('海报图');
 
       let pageToken: any = undefined;
-      const targets: Array<{ recordId: string; employeeName: string }> = [];
+
+      const targets: Array<{
+        recordId: string;
+        employeeName: string;
+      }> = [];
 
       while (true) {
-        const res = await table.getRecordsByPage({
-          pageSize: 200,
-          pageToken,
-        });
+        const res =
+          await table.getRecordsByPage({
+            pageSize: 200,
+            pageToken,
+          });
 
         const records = res.records || [];
 
         for (const record of records) {
           const recordId = record.recordId;
-          const nameValue = record.fields?.[nameField.id];
-          const posterValue = record.fields?.[posterField.id];
 
-          const employeeName = normalizeNameValue(nameValue);
-          const hasPoster = hasAttachmentValue(posterValue);
+          const nameValue =
+            record.fields?.[nameField.id];
 
+          const posterValue =
+            record.fields?.[posterField.id];
+
+          const employeeName =
+            normalizeNameValue(nameValue);
+
+          const hasPoster =
+            hasAttachmentValue(posterValue);
+
+          // 姓名为空则跳过
           if (!employeeName) continue;
+
+          // 已有海报则跳过
           if (hasPoster) continue;
 
           targets.push({
@@ -259,12 +381,15 @@ export default function App() {
         }
 
         if (!res.hasMore) break;
+
         pageToken = res.pageToken;
       }
 
       if (targets.length === 0) {
-        setMessage('✅ 没有需要批量生成的记录（可能都已有海报，或姓名为空）');
-        setIsBatchRunning(false);
+        setMessage(
+          '✅ 没有需要批量生成的记录（可能都已有海报，或姓名为空）'
+        );
+
         return;
       }
 
@@ -287,8 +412,13 @@ export default function App() {
           );
 
           successCount += 1;
+
         } catch (error) {
-          console.error(`处理 ${item.employeeName} 失败：`, error);
+          console.error(
+            `处理 ${item.employeeName} 失败：`,
+            error
+          );
+
           failCount += 1;
         }
       }
@@ -296,23 +426,34 @@ export default function App() {
       setMessage(
         `✅ 批量完成：成功 ${successCount} 条，失败 ${failCount} 条，共 ${targets.length} 条`
       );
+
     } catch (error) {
       console.error('批量生成失败：', error);
 
       const errorMessage =
-        error instanceof Error ? error.message : String(error);
+        error instanceof Error
+          ? error.message
+          : String(error);
 
-      setMessage(`❌ 批量生成失败：${errorMessage}`);
+      setMessage(
+        `❌ 批量生成失败：${errorMessage}`
+      );
+
     } finally {
       setIsBatchRunning(false);
     }
   };
 
+  // =========================
+  // 插件页面
+  // =========================
   return (
     <main className="main">
+
       <h2>生日海报生成器 🎂</h2>
 
       <div className="controls">
+
         <input
           className="nameInput"
           type="text"
@@ -334,7 +475,11 @@ export default function App() {
           onClick={batchGenerateMissingPosters}
           disabled={isBatchRunning}
         >
-          {isBatchRunning ? '批量生成中...' : '批量生成缺失海报'}
+          {
+            isBatchRunning
+              ? '批量生成中...'
+              : '批量生成缺失海报'
+          }
         </button>
 
         <button
@@ -344,9 +489,14 @@ export default function App() {
         >
           仅生成预览
         </button>
+
       </div>
 
-      {message && <div className="message">{message}</div>}
+      {message && (
+        <div className="message">
+          {message}
+        </div>
+      )}
 
       <canvas
         ref={canvasRef}
@@ -364,6 +514,7 @@ export default function App() {
           下载当前预览海报
         </a>
       )}
+
     </main>
   );
 }
