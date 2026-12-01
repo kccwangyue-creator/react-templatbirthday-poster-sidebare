@@ -11,12 +11,12 @@ const TEMPLATE_URL = new URL(
 ).href;
 
 const NAME_CONFIG = {
-  x: 455,
-  y: 1339,
-  fontSize: 42,
-  color: '#222222',
+  x: 461,
+  y: 1351,
+  fontSize: 32,
+  color: '#000000',
   fontWeight: 'bold',
-  fontFamily: '"PingFang SC", "Microsoft YaHei", sans-serif',
+  fontFamily: '"KaiTi", "STKaiti", "楷体", serif',
 };
 
 export default function App() {
