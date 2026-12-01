@@ -11,9 +11,9 @@ const TEMPLATE_URL = new URL(
 ).href;
 
 const NAME_CONFIG = {
-  x: 461,
-  y: 1360,
-  fontSize: 31,
+  x: 458,
+  y: 1355,
+  fontSize: 32,
   color: '#000000',
   fontWeight: 'bold',
   fontFamily: '"KaiTi", "STKaiti", "楷体", serif',
