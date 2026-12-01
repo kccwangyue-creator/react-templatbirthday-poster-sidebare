@@ -12,8 +12,8 @@ const TEMPLATE_URL = new URL(
 
 const NAME_CONFIG = {
   x: 458,
-  y: 1355,
-  fontSize: 32,
+  y: 1350,
+  fontSize: 34,
   color: '#000000',
   fontWeight: 'bold',
   fontFamily: '"KaiTi", "STKaiti", "楷体", serif',
